@@ -221,6 +221,20 @@ resource "aws_cloudwatch_event_permission" "this" {
 resource "aws_cloudwatch_event_connection" "this" {
   for_each = { for k, v in local.eventbridge_connections : v.name => v if var.create && var.create_connections }
 
+  # Justos fork customisation. The auth_parameters value is the credential
+  # the connection will send on each invocation. In setups where the value
+  # is rotated out-of-band (e.g. via the AWS Console, by another module, or
+  # by an operational runbook), Terraform would otherwise revert the live
+  # value back to whatever's in the var.connections input on every apply,
+  # causing 401-storms until the next manual reconciliation. Ignoring
+  # auth_parameters means the value supplied at create-time is the seed
+  # only; subsequent rotation is the operator's responsibility but doesn't
+  # fight the IaC. Use `terraform apply -replace=...` if you need to force
+  # TF to re-set the credential from the input.
+  lifecycle {
+    ignore_changes = [auth_parameters]
+  }
+
   name               = each.value.Name
   description        = lookup(each.value, "description", null)
   authorization_type = each.value.authorization_type
